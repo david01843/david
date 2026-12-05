@@ -7,7 +7,7 @@
         * {font-family: sans-serif; margin: 0;}
         body {margin: 8px;}
         h4 {margin-left: 16px; font-style: italic; color: gray;}
-        a {display: block; margin-left: 32px; width: fit-content;}
+        a {display: block; margin-left: 32px; width: fit-content; font-size: 12px;}
 	</style>
 	<body>
         <h2>English Exam Practice</h2>
@@ -55,5 +55,10 @@
             i.href = i.textContent.trim()
             i.target = '_blank'
         })
+        const body = document.querySelector("body")
+        const a = document.createElement("a")
+        a.innerHTML = "School Materials"
+        a.href = "https://disk.yandex.ru/d/Nc-zoMQwsl7Gfg"
+        body.appendChild(a)
 	</script>
 </html>
