@@ -6,121 +6,159 @@
 </head>
 <style>
     * {margin: 0; user-select: none;}
-    body {margin: 4px;}
-    h4 {font-size: 12px; font-weight: normal;}
-    video {display: none; width: 512px; border: 1px solid black;}
-    p {display: none; font-size: 2em;}
-    input:nth-of-type(2) {display: none;}
-    textarea {display: none; width: 512px; height: 512px;}
-    button {display: none; margin-top: 4px;}
+    body {
+        margin: 4px; height: calc(100vh - 8px); display: grid; grid-gap: 4px;
+        grid-template-rows: repeat(4, auto) 1fr auto; grid-template-columns: 1fr;
+        justify-items: center;
+    }
+    button {margin: 0 2px;}
+    video {width: 512px; border: 1px solid black;}
+    #wave {position: relative; width: 512px; height: 16px; overflow: hidden;}
+    #wave canvas, #wave div {position: absolute; height: 16px; transform: translateX(256px);}
+    #wave div {width: 1px; background: #000;}
+    p {font-size: 14px; color: #666;}
+    textarea {width: 512px; resize: none;}
+    input {display: none;}
 </style>
 <body>
-    <h4>00:00:00,000 -> 00:00:00,000 00:00:00,000 # edit example<br>At minimum, first and last subtitles need edits.<br>Click and drag = seek slow, CTRL = play/pause</h4>
-    <input type="file" accept=".mp4">
+    <div><button>Open .mp4</button><button>Open .srt</button></div>
     <video controls></video>
+    <div id="wave"><canvas></canvas><div></div></div>
     <p>00:00:00,000</p>
+    <textarea>1
+00:00:00,000 --> 00:00:00,000 00:00:00,000
+Hello
+world.</textarea>
+    <div><button>Save Raw</button><button>Save Interpolation</button></div>
+    <input type="file" accept=".mp4">
     <input type="file" accept=".srt">
-    <textarea></textarea>
-    <button>Export</button>
-    <script>
-        const inputs = document.querySelectorAll("input")
-        const video = document.querySelector("video")
-        const p = document.querySelector("p")
-        const textarea = document.querySelector("textarea")
-        const button = document.querySelector("button")
-        inputs[0].addEventListener("change", (e) => {
-            const file = e.target.files[0]
-            const url = URL.createObjectURL(file)
-            video.src = url
-            video.load()
-            video.style.display = "block"
+</body>
+<script>
+    const FR = 10 // waveform frame rate
+
+    const body = document.querySelector("body")
+    const buttons = document.querySelectorAll("button")
+    const video = document.querySelector("video")
+    const canvas = document.querySelector("#wave canvas")
+    canvas.height = 16; canvas.style.height = "16px"
+    const ctx = canvas.getContext("2d")
+    const p = document.querySelector("p")
+    const textarea = document.querySelector("textarea")
+    const inputs = document.querySelectorAll("input")
+
+    function num2str(n) {
+        let h = String(Math.floor(n/3600)).padStart(2, "0")
+        let m = String(Math.floor(n%3600/60)).padStart(2, "0")
+        let s = String(Math.floor(n%60)).padStart(2, "0")
+        let ms = String(Math.floor(1000*n%1000)).padStart(3, "0")
+        return `${h}:${m}:${s},${ms}`
+    }
+    function str2num(s) {
+        let t = s.split(/[:,]/).map(Number)
+        return 3600*t[0]+60*t[1]+t[2]+t[3]/1000
+    }
+    function onframe(now, metadata) {
+        canvas.style.transform = `translateX(${256-FR*video.currentTime}px)`
+        p.innerHTML = num2str(video.currentTime)
+        video.requestVideoFrameCallback(onframe)
+    }
+    function timestamps(x) {return x.match(/\d{2}:\d{2}:\d{2},\d{3}/g) || []}
+    var seeking = false
+    document.addEventListener("mousedown", () => {seeking = true})
+    document.addEventListener("mousemove", (e) => {if (seeking) video.currentTime += e.movementX})
+    document.addEventListener("mouseup", () => {seeking = false})
+    document.addEventListener("keydown", (e) => {
+        if (e.key == "ArrowRight") {video.paused ? video.play() : video.pause()}
+        if (e.key == "ArrowLeft") {video.currentTime -= .5; video.pause()}
+    })
+    p.addEventListener("click", async () => {await navigator.clipboard.writeText(p.innerHTML)})
+
+    buttons[0].addEventListener("click", () => inputs[0].click())
+    inputs[0].addEventListener("change", async (e) => {
+        const file = e.target.files[0]
+        const url = URL.createObjectURL(file)
+        video.src = url
+        video.load()
+        const video_ready = new Promise((resolve) => {
             video.addEventListener("loadeddata", () => {
                 video.requestVideoFrameCallback(onframe)
-            })
-            p.style.display = "block"
-            inputs[1].style.display = "block"
-            inputs[0].style.display = "none"
+                resolve()
+            }, {once: true})
         })
-        inputs[1].addEventListener("change", (e) => {
-            textarea.style.display = "block"
-            button.style.display = "block"
-            const file = e.target.files[0]
-            const reader = new FileReader()
-            reader.onload = (r) => textarea.value += r.target.result
-            reader.readAsText(file, "utf-8") // utf-8 windows-1251 koi8-r iso-8859-5
-            inputs[1].style.display = "none"
-        })
-        var dragging = false
-        window.addEventListener("keydown", (e) => {
-            if (e.key == "Control") {video.paused ? video.play() : video.pause()}
-        })
-        window.addEventListener("mousedown", (e) => {dragging = true})
-        window.addEventListener("mousemove", (e) => {            
-            if (dragging) {video.currentTime += e.movementX/50}
-        })
-        window.addEventListener("mouseup", (e) => {dragging = false})
-        function num2str(n) {
-            let h = String(Math.floor(n/3600)).padStart(2, "0")
-            let m = String(Math.floor(n%3600/60)).padStart(2, "0")
-            let s = String(Math.floor(n%60)).padStart(2, "0")
-            let ms = String(Math.floor(1000*n%1000)).padStart(3, "0")
-            return `${h}:${m}:${s},${ms}`
+        const audio_ready = (async () => {
+            let ab = await file.arrayBuffer()
+            const ac = new window.AudioContext()
+            ab = await ac.decodeAudioData(ab)
+            return ab.getChannelData(0)
+        })()
+        const [, ab] = await Promise.all([video_ready, audio_ready]) // audio buffer
+        canvas.width = (FR*video.duration) | 0; canvas.style.width = `${(FR*video.duration) | 0}px`
+        let abi = 0, s = 0, rms = [] // audio buffer index, sum, root mean square
+        let sr = ab.length/video.duration/FR // samples per frame
+        for (let t = 0; t < video.duration-1/FR; t += 1/FR) {
+            abi = (t*ab.length/video.duration) | 0
+            s = 0
+            for (let j = abi; j < abi+sr; j++) {s += ab[j]**2}
+            rms.push(s/sr)
         }
-        function str2num(s) {
-            let t = s.split(/[:,]/).map(Number)
-            return 3600*t[0]+60*t[1]+t[2]+t[3]/1000
-        }
-        function onframe(now, metadata) {
-            p.innerHTML = num2str(video.currentTime)
-	        video.requestVideoFrameCallback(onframe)
-        }
-        function timestamps(x) {return x.match(/\d{2}:\d{2}:\d{2},\d{3}/g) || []}
-        button.addEventListener("click", () => {
-            let lines = textarea.value.split("\n")
-            let oldtimes = []
-            let newtimes = []
-            lines.forEach((i) => {
-                let ts = timestamps(i)
+        let m = Math.max(...rms)
+        ctx.fillStyle = "gray"
+        for (let i = 0; i < rms.length; i++) {ctx.fillRect(i, 8-8*rms[i]/m, 1, 16*rms[i]/m)}
+    })
+    buttons[1].addEventListener("click", () => inputs[1].click())
+    inputs[1].addEventListener("change", (e) => {
+        const file = e.target.files[0]
+        const reader = new FileReader()
+        reader.onload = (r) => textarea.value = r.target.result
+        reader.readAsText(file, "utf-8")
+    })
+    buttons[2].addEventListener("click", () => {
+        let lines = textarea.value.split("\n")
+        const blob = new Blob(["\uFEFF" + lines.join("\n")], {type: "text/plain;charset=utf-8"})
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement("a")
+        a.href = url
+        a.download = "subtitles.srt"
+        a.click()
+        URL.revokeObjectURL(url)
+    })
+    buttons[3].addEventListener("click", () => {
+        let lines = textarea.value.split("\n")
+        let oldtimes = []
+        let newtimes = []
+        lines.forEach((i) => {
+            let ts = timestamps(i)
+            if (ts.length == 3) {
+                oldtimes.push(str2num(ts[0]))
+                newtimes.push(str2num(ts[2]))
+            }
+        })
+        let n = 0, t1 = 0, t2 = 0
+        let firststamp = true
+        lines = lines.map((i) => {
+            let ts = timestamps(i)
+            if (ts.length >= 2) {
+                let ratio = (newtimes[n]-newtimes[n+1])/(oldtimes[n]-oldtimes[n+1])
+                t1 = newtimes[n]+(str2num(ts[0])-oldtimes[n])*ratio
+                t2 = str2num(ts[1])-str2num(ts[0])+t1
                 if (ts.length == 3) {
-                    oldtimes.push(str2num(ts[0]))
-                    newtimes.push(str2num(ts[2]))
+                    if (!firststamp) n += 1
+                    firststamp = false
                 }
-            })
-            let n = 0, t1 = 0, t2 = 0
-            let firststamp = true
-            lines = lines.map((i) => {
-                let ts = timestamps(i)
-                if (ts.length >= 2) {
-                    let ratio = (newtimes[n]-newtimes[n+1])/(oldtimes[n]-oldtimes[n+1])
-                    t1 = newtimes[n]+(str2num(ts[0])-oldtimes[n])*ratio
-                    t2 = str2num(ts[1])-str2num(ts[0])+t1
-                    if (ts.length == 3) {
-                        if (!firststamp) n += 1
-                        firststamp = false
-                    }
-                    return `${num2str(t1)} --> ${num2str(t2)}`
-                }
-                return i
-            })
-            const blob = new Blob(["\uFEFF" + lines.join("\n")], {type: "text/plain;charset=utf-8"})
-            const url = URL.createObjectURL(blob)
-            const a = document.createElement("a")
-            a.href = url
-            a.download = "adjusted_subtitles.srt"
-            document.body.appendChild(a)
-            a.click()
-            document.body.removeChild(a)
-            URL.revokeObjectURL(url)
+                return `${num2str(t1)} --> ${num2str(t2)}`
+            }
+            return i
         })
-    </script>
-</body>
+        const blob = new Blob(["\uFEFF" + lines.join("\n")], {type: "text/plain;charset=utf-8"})
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement("a")
+        a.href = url
+        a.download = "adjusted_subtitles.srt"
+        a.click()
+        URL.revokeObjectURL(url)
+    })
+</script>
 </html>
-
-
-
-
-
-
 
 
 
