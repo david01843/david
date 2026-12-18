@@ -5,12 +5,14 @@
 	<style>
         * {margin: 0; user-select: none;}
 		body {background: #111; font-size: 32px; font-family: sans-serif; margin: 8px;}
+        h1 {position: absolute; top: 4px; right: 8px; font-size: 12px; color: gray;}
         p, a {display: inline-block; text-decoration: none; color: gray;}
         p {margin-left: 8px;}
         a {padding: 0 8px;}
-		a:hover {cursor: pointer; background-color: #333;}
+		h1:hover, a:hover {cursor: pointer; background-color: #333;}
 	</style>
 	<body>
+        <h1>reference</h1>
         <p>Репетиторство</p>
         <a style="color: white" href="vocabulary.html">Изучать лексику</a>
         <a style="color: white" href="whiteboard.html">Маркерная доска</a><br>
@@ -51,5 +53,8 @@
 	</body>
 	<script>
 		document.querySelectorAll('a').forEach(i => {i.target = '_blank'})
+        document.querySelector('h1').addEventListener('click', async () => {
+            await navigator.clipboard.writeText('file:///home/david/Desktop/reference.html')
+        })
 	</script>
 </html>
