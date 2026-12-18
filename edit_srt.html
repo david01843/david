@@ -16,12 +16,12 @@
     #wave {position: relative; width: 512px; height: 16px; overflow: hidden;}
     #wave canvas, #wave div {position: absolute; height: 16px; transform: translateX(256px);}
     #wave div {width: 1px; background: #000;}
-    p {font-size: 14px; color: #666;}
+    p {font-size: 14px; color: #666; cursor: pointer;}
     textarea {width: 512px; resize: none;}
     input {display: none;}
 </style>
 <body>
-    <div><button>Open .mp4</button><button>Open .srt</button></div>
+    <div><button>Open .mp4/.mp3</button><button>Open .srt</button></div>
     <video controls></video>
     <div id="wave"><canvas></canvas><div></div></div>
     <p>00:00:00,000</p>
@@ -30,7 +30,7 @@
 Hello
 world.</textarea>
     <div><button>Save Raw</button><button>Save Interpolation</button></div>
-    <input type="file" accept=".mp4">
+    <input type="file" accept=".mp4,.mp3">
     <input type="file" accept=".srt">
 </body>
 <script>
@@ -57,19 +57,24 @@ world.</textarea>
         let t = s.split(/[:,]/).map(Number)
         return 3600*t[0]+60*t[1]+t[2]+t[3]/1000
     }
-    function onframe(now, metadata) {
+    function onframe(now, metadata) { // video
         canvas.style.transform = `translateX(${256-FR*video.currentTime}px)`
         p.innerHTML = num2str(video.currentTime)
         video.requestVideoFrameCallback(onframe)
     }
+    function ontick() { // audio
+        canvas.style.transform = `translateX(${256-FR*video.currentTime}px)`
+        p.innerHTML = num2str(video.currentTime)
+        requestAnimationFrame(ontick)
+    }
     function timestamps(x) {return x.match(/\d{2}:\d{2}:\d{2},\d{3}/g) || []}
     var seeking = false
     document.addEventListener("mousedown", () => {seeking = true})
-    document.addEventListener("mousemove", (e) => {if (seeking) video.currentTime += e.movementX})
+    document.addEventListener("mousemove", (e) => {if (seeking) video.currentTime += e.movementX/10})
     document.addEventListener("mouseup", () => {seeking = false})
     document.addEventListener("keydown", (e) => {
         if (e.key == "ArrowRight") {video.paused ? video.play() : video.pause()}
-        if (e.key == "ArrowLeft") {video.currentTime -= .5; video.pause()}
+        if (e.key == "ArrowLeft") {video.currentTime--; video.pause()}
     })
     p.addEventListener("click", async () => {await navigator.clipboard.writeText(p.innerHTML)})
 
@@ -79,19 +84,20 @@ world.</textarea>
         const url = URL.createObjectURL(file)
         video.src = url
         video.load()
-        const video_ready = new Promise((resolve) => {
+        const media_ready = new Promise((resolve) => {
             video.addEventListener("loadeddata", () => {
-                video.requestVideoFrameCallback(onframe)
+                if (file.type.startsWith("video")) video.requestVideoFrameCallback(onframe)
+                if (file.type.startsWith("audio")) requestAnimationFrame(ontick)
                 resolve()
             }, {once: true})
         })
-        const audio_ready = (async () => {
+        const waveform_ready = (async () => {
             let ab = await file.arrayBuffer()
             const ac = new window.AudioContext()
             ab = await ac.decodeAudioData(ab)
             return ab.getChannelData(0)
         })()
-        const [, ab] = await Promise.all([video_ready, audio_ready]) // audio buffer
+        const [, ab] = await Promise.all([media_ready, waveform_ready]) // audio buffer
         canvas.width = (FR*video.duration) | 0; canvas.style.width = `${(FR*video.duration) | 0}px`
         let abi = 0, s = 0, rms = [] // audio buffer index, sum, root mean square
         let sr = ab.length/video.duration/FR // samples per frame
