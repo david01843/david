@@ -8,14 +8,11 @@
     * {margin: 0; user-select: none;}
     body {
         margin: 4px; height: calc(100vh - 8px); display: grid; grid-gap: 4px;
-        grid-template-rows: repeat(4, auto) 1fr auto; grid-template-columns: 1fr;
+        grid-template-rows: auto auto auto 1fr auto; grid-template-columns: 1fr;
         justify-items: center;
     }
     button {margin: 0 2px;}
     video {width: 512px; border: 1px solid black;}
-    #wave {position: relative; width: 512px; height: 16px; overflow: hidden;}
-    #wave canvas, #wave div {position: absolute; height: 16px; transform: translateX(256px);}
-    #wave div {width: 1px; background: #000;}
     p {font-size: 14px; color: #666; cursor: pointer;}
     textarea {width: 512px; resize: none;}
     input {display: none;}
@@ -23,7 +20,6 @@
 <body>
     <div><button>Open .mp4/.mp3</button><button>Open .srt</button></div>
     <video controls></video>
-    <div id="wave"><canvas></canvas><div></div></div>
     <p>00:00:00,000</p>
     <textarea>1
 00:00:00,000 --> 00:00:00,000 00:00:00,000
@@ -34,14 +30,9 @@ world.</textarea>
     <input type="file" accept=".srt">
 </body>
 <script>
-    const FR = 10 // waveform frame rate
-
     const body = document.querySelector("body")
     const buttons = document.querySelectorAll("button")
     const video = document.querySelector("video")
-    const canvas = document.querySelector("#wave canvas")
-    canvas.height = 16; canvas.style.height = "16px"
-    const ctx = canvas.getContext("2d")
     const p = document.querySelector("p")
     const textarea = document.querySelector("textarea")
     const inputs = document.querySelectorAll("input")
@@ -58,12 +49,10 @@ world.</textarea>
         return 3600*t[0]+60*t[1]+t[2]+t[3]/1000
     }
     function onframe(now, metadata) { // video
-        canvas.style.transform = `translateX(${256-FR*video.currentTime}px)`
         p.innerHTML = num2str(video.currentTime)
         video.requestVideoFrameCallback(onframe)
     }
     function ontick() { // audio
-        canvas.style.transform = `translateX(${256-FR*video.currentTime}px)`
         p.innerHTML = num2str(video.currentTime)
         requestAnimationFrame(ontick)
     }
@@ -84,32 +73,10 @@ world.</textarea>
         const url = URL.createObjectURL(file)
         video.src = url
         video.load()
-        const media_ready = new Promise((resolve) => {
-            video.addEventListener("loadeddata", () => {
-                if (file.type.startsWith("video")) video.requestVideoFrameCallback(onframe)
-                if (file.type.startsWith("audio")) requestAnimationFrame(ontick)
-                resolve()
-            }, {once: true})
-        })
-        const waveform_ready = (async () => {
-            let ab = await file.arrayBuffer()
-            const ac = new window.AudioContext()
-            ab = await ac.decodeAudioData(ab)
-            return ab.getChannelData(0)
-        })()
-        const [, ab] = await Promise.all([media_ready, waveform_ready]) // audio buffer
-        canvas.width = (FR*video.duration) | 0; canvas.style.width = `${(FR*video.duration) | 0}px`
-        let abi = 0, s = 0, rms = [] // audio buffer index, sum, root mean square
-        let sr = ab.length/video.duration/FR // samples per frame
-        for (let t = 0; t < video.duration-1/FR; t += 1/FR) {
-            abi = (t*ab.length/video.duration) | 0
-            s = 0
-            for (let j = abi; j < abi+sr; j++) {s += ab[j]**2}
-            rms.push(s/sr)
-        }
-        let m = Math.max(...rms)
-        ctx.fillStyle = "gray"
-        for (let i = 0; i < rms.length; i++) {ctx.fillRect(i, 8-8*rms[i]/m, 1, 16*rms[i]/m)}
+        video.addEventListener("loadeddata", () => {
+            if (file.type.startsWith("video")) video.requestVideoFrameCallback(onframe)
+            if (file.type.startsWith("audio")) requestAnimationFrame(ontick)
+        }, {once: true})
     })
     buttons[1].addEventListener("click", () => inputs[1].click())
     inputs[1].addEventListener("change", (e) => {
@@ -139,17 +106,28 @@ world.</textarea>
                 newtimes.push(str2num(ts[2]))
             }
         })
-        let n = 0, t1 = 0, t2 = 0
-        let firststamp = true
+        let n = 0
         lines = lines.map((i) => {
             let ts = timestamps(i)
             if (ts.length >= 2) {
-                let ratio = (newtimes[n]-newtimes[n+1])/(oldtimes[n]-oldtimes[n+1])
-                t1 = newtimes[n]+(str2num(ts[0])-oldtimes[n])*ratio
-                t2 = str2num(ts[1])-str2num(ts[0])+t1
+                // clamp so n+1 is always a valid anchor
+                let a = Math.min(n, oldtimes.length - 2)
+                if (a < 0) a = 0
+                let dOld = oldtimes[a] - oldtimes[a + 1]
+                let dNew = newtimes[a] - newtimes[a + 1]
+                // guard against division by zero / missing anchors
+                let ratio = (dOld === 0 || !isFinite(dOld) || !isFinite(dNew))
+                    ? 1
+                    : dNew / dOld
+                let t1 = newtimes[a] + (str2num(ts[0]) - oldtimes[a]) * ratio
+                let t2 = str2num(ts[1]) - str2num(ts[0]) + t1
+                if (!isFinite(t1)) t1 = str2num(ts[0])
+                if (!isFinite(t2)) t2 = str2num(ts[1])
+
                 if (ts.length == 3) {
-                    if (!firststamp) n += 1
-                    firststamp = false
+                    // this line IS an anchor: advance for subsequent lines
+                    n += 1
+                    return `${num2str(newtimes[n - 1])} --> ${num2str(t2)}`
                 }
                 return `${num2str(t1)} --> ${num2str(t2)}`
             }
