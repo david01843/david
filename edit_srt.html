@@ -97,42 +97,24 @@ world.</textarea>
     })
     buttons[3].addEventListener("click", () => {
         let lines = textarea.value.split("\n")
-        let oldtimes = []
-        let newtimes = []
-        lines.forEach((i) => {
-            let ts = timestamps(i)
-            if (ts.length == 3) {
-                oldtimes.push(str2num(ts[0]))
-                newtimes.push(str2num(ts[2]))
-            }
+        let r0 = [] // old reference times
+        let r1 = [] // new reference times
+        let ts
+        lines.forEach(line => {
+            ts = timestamps(line)
+            if (ts.length == 3) {r0.push(str2num(ts[0])); r1.push(str2num(ts[2]))}
         })
-        let n = 0
-        lines = lines.map((i) => {
-            let ts = timestamps(i)
-            if (ts.length >= 2) {
-                // clamp so n+1 is always a valid anchor
-                let a = Math.min(n, oldtimes.length - 2)
-                if (a < 0) a = 0
-                let dOld = oldtimes[a] - oldtimes[a + 1]
-                let dNew = newtimes[a] - newtimes[a + 1]
-                // guard against division by zero / missing anchors
-                let ratio = (dOld === 0 || !isFinite(dOld) || !isFinite(dNew))
-                    ? 1
-                    : dNew / dOld
-                let t1 = newtimes[a] + (str2num(ts[0]) - oldtimes[a]) * ratio
-                let t2 = str2num(ts[1]) - str2num(ts[0]) + t1
-                if (!isFinite(t1)) t1 = str2num(ts[0])
-                if (!isFinite(t2)) t2 = str2num(ts[1])
-
-                if (ts.length == 3) {
-                    // this line IS an anchor: advance for subsequent lines
-                    n += 1
-                    return `${num2str(newtimes[n - 1])} --> ${num2str(t2)}`
-                }
-                return `${num2str(t1)} --> ${num2str(t2)}`
+        r0.push(4e4); r1.push(4e4)
+        let t = -1, t0, t1
+        for (let i = 0; i < lines.length; i++) {
+            ts = timestamps(lines[i])
+            if (ts.length == 3) t++
+            if (ts.length > 1) {
+                t0 = (str2num(ts[0])-r0[t])*(r1[t+1]-r1[t])/(r0[t+1]-r0[t])+r1[t]
+                t1 = t0+r0[t+1]-r0[t]
+                lines[i] = `${num2str(t0)} --> ${num2str(t1)}`
             }
-            return i
-        })
+        }
         const blob = new Blob(["\uFEFF" + lines.join("\n")], {type: "text/plain;charset=utf-8"})
         const url = URL.createObjectURL(blob)
         const a = document.createElement("a")
