@@ -111,7 +111,7 @@ world.</textarea>
             if (ts.length == 3) t++
             if (ts.length > 1) {
                 t0 = (str2num(ts[0])-r0[t])*(r1[t+1]-r1[t])/(r0[t+1]-r0[t])+r1[t]
-                t1 = t0+r0[t+1]-r0[t]
+                t1 = t0+str2num(ts[1])-str2num(ts[0])
                 lines[i] = `${num2str(t0)} --> ${num2str(t1)}`
             }
         }
